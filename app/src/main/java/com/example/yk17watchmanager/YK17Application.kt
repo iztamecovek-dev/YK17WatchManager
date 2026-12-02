@@ -1,6 +1,7 @@
 package com.example.yk17watchmanager
 
 import android.app.Application
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.polidea.rxandroidble3.LogConstants
 import com.polidea.rxandroidble3.LogOptions
 import com.polidea.rxandroidble3.RxBleClient
@@ -27,7 +28,10 @@ class YK17Application : Application() {
                 .build()
         )
 
-        fcSDK = FcSDK.Builder(this)
+        fcSDK = FcSDK.Builder(
+            this,
+            processLifecycleObserver = ProcessLifecycleOwner.get().lifecycle
+        )
             .setTestStrictMode(BuildConfig.DEBUG)
             .setBuiltInFeatures(
                 FcBuiltInFeatures(
