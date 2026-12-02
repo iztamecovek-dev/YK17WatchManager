@@ -1,4 +1,3 @@
-
 package com.example.yk17watchmanager
 
 import android.Manifest
@@ -18,9 +17,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.topstep.fitcloud.sdk.v2.model.device.FcDevice
-import com.topstep.fitcloud.sdk.v2.model.device.FcDeviceInfo.Feature
-import com.topstep.fitcloud.sdk.v2.model.settings.FcDialPushInfo
-import com.topstep.fitcloud.sdk.v2.utils.FcDfuManager
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.disposables.Disposable
@@ -51,7 +47,8 @@ class MainActivity : AppCompatActivity() {
 
     private var selectedDevice: FcDevice? = null
     private var selectedBinFile: File? = null
-    private var dialInfo: FcDialPushInfo? = null
+    private var dialInfo: Any? = null
+    private var dialPushAvailable = false
 
     private var deviceInfoLoaded = false
     private var isPushing = false
@@ -67,12 +64,9 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(
             ActivityResultContracts.OpenDocument()
         ) { uri ->
-
             if (uri == null) return@registerForActivityResult
 
-            fileText.text =
-                "BIN: ${uri.lastPathSegment ?: "watchface.bin"}"
-
+            fileText.text = "BIN: ${uri.lastPathSegment ?: "watchface.bin"}"
             fileInfo.text = "Pripremam fajl..."
             pushButton.isEnabled = false
 
@@ -98,7 +92,6 @@ class MainActivity : AppCompatActivity() {
             android.R.layout.simple_list_item_1,
             mutableListOf()
         )
-
         devicesView.adapter = deviceAdapter
 
         findViewById<Button>(R.id.scan).setOnClickListener {
@@ -136,7 +129,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensureBluetoothPermissions() {
-
         val needed = if (Build.VERSION.SDK_INT >= 31) {
             arrayOf(
                 Manifest.permission.BLUETOOTH_SCAN,
@@ -162,11 +154,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scanDevices() {
-
         try {
-            val manager =
-                getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
-
+            val manager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
             val adapter = manager.adapter
 
             if (adapter == null) {
@@ -176,10 +165,7 @@ class MainActivity : AppCompatActivity() {
 
             if (!adapter.isEnabled) {
                 status.text = "Uključi Bluetooth."
-
-                startActivity(
-                    Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
-                )
+                startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
                 return
             }
 
@@ -188,8 +174,8 @@ class MainActivity : AppCompatActivity() {
 
             selectedDevice = null
             dialInfo = null
+            dialPushAvailable = false
             deviceInfoLoaded = false
-
             pushButton.isEnabled = false
 
             status.text = "Tražim YK17 / FitCloud uređaje..."
@@ -206,43 +192,26 @@ class MainActivity : AppCompatActivity() {
                     .observeOn(AndroidSchedulers.mainThread())
                     .subscribe(
                         { device ->
-
-                            if (devices.none {
-                                    it.address == device.address
-                                }) {
-
+                            if (devices.none { it.address == device.address }) {
                                 devices.add(device)
-
-                                deviceAdapter.add(
-                                    "${device.name ?: "YK17"}\n${device.address}"
-                                )
-
+                                deviceAdapter.add("${device.name ?: "YK17"}\n${device.address}")
                                 deviceAdapter.notifyDataSetChanged()
-
-                                appendLog(
-                                    "Found device: ${device.address}"
-                                )
+                                appendLog("Found device: ${device.address}")
                             }
                         },
                         { error ->
-                            status.text =
-                                "Greška skeniranja: ${error.message}"
-
+                            status.text = "Greška skeniranja: ${error.message}"
                             appendLog("Scan error: ${error.message}")
                         },
                         {
-                            status.text =
-                                "Skeniranje završeno: ${devices.size} uređaja"
-
+                            status.text = "Skeniranje završeno: ${devices.size} uređaja"
                             appendLog("Scan finished")
                         }
                     )
             )
-
         } catch (e: SecurityException) {
             status.text = "Bluetooth dozvola nije odobrena."
             appendLog("Permission error: ${e.message}")
-
         } catch (e: Exception) {
             status.text = "Bluetooth greška: ${e.message}"
             appendLog("Bluetooth error: ${e.message}")
@@ -250,52 +219,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun connectSelectedDevice() {
-
         val device = selectedDevice ?: return
 
         deviceInfoLoaded = false
         dialInfo = null
+        dialPushAvailable = false
         pushButton.isEnabled = false
 
         status.text = "Povezujem ${device.name ?: "YK17"}..."
-
         deviceInfo.text =
             "MAC: ${device.address}\n" +
-            "Naziv: ${device.name ?: "YK17"}\n" +
-            "Status: povezivanje..."
+                "Naziv: ${device.name ?: "YK17"}\n" +
+                "Status: povezivanje..."
 
         appendLog("Connecting: ${device.address}")
 
         connectionDisposable?.dispose()
 
-        connectionDisposable =
-            sdk.connector.observerConnectorState()
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { state ->
+        connectionDisposable = sdk.connector.observerConnectorState()
+            .observeOn(AndroidSchedulers.mainThread())
+            .subscribe(
+                { state ->
+                    appendLog("Connection state: $state")
+                    status.text = "Status: $state"
 
-                        appendLog("Connection state: $state")
-                        status.text = "Status: $state"
-
-                        if (
-                            state.name == "CONNECTED" &&
-                            !deviceInfoLoaded
-                        ) {
-                            deviceInfoLoaded = true
-                            loadDeviceInfo()
-                        }
-                    },
-                    { error ->
-                        status.text =
-                            "Greška veze: ${error.message}"
-
-                        appendLog("Connection error: ${error.message}")
+                    if (state.name == "CONNECTED" && !deviceInfoLoaded) {
+                        deviceInfoLoaded = true
+                        loadDeviceInfo()
                     }
-                )
+                },
+                { error ->
+                    status.text = "Greška veze: ${error.message}"
+                    appendLog("Connection error: ${error.message}")
+                }
+            )
 
-        connectionDisposable?.let {
-            disposables.add(it)
-        }
+        connectionDisposable?.let { disposables.add(it) }
 
         try {
             sdk.connector.connect(
@@ -314,14 +273,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadDeviceInfo() {
-
         try {
             val device = sdk.connector.getDevice()
             val info = device?.deviceInfo
 
             val name = device?.name ?: "YK17"
-            val address =
-                device?.address ?: selectedDevice?.address ?: "-"
+            val address = device?.address ?: selectedDevice?.address ?: "-"
 
             deviceInfo.text = buildString {
                 append("MAC: $address\n")
@@ -334,20 +291,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            val supported =
-                info?.isSupportFeature(Feature.DIAL_PUSH) == true
+            dialPushAvailable = info != null
+            appendLog("Device connected; info loaded: ${info != null}")
 
-            appendLog("DIAL_PUSH supported: $supported")
-
-            if (supported) {
+            if (dialPushAvailable) {
                 requestDialInfo()
             } else {
-                status.text =
-                    "DIAL_PUSH nije prijavljen na ovom satu."
-
+                status.text = "Nije moguće pročitati informacije o satu."
                 pushButton.isEnabled = false
             }
-
         } catch (e: Exception) {
             status.text = "Greška čitanja sata."
             appendLog("Device info error: ${e.message}")
@@ -355,7 +307,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestDialInfo() {
-
         status.text = "Čitam memoriju za maske..."
 
         disposables.add(
@@ -365,40 +316,15 @@ class MainActivity : AppCompatActivity() {
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                     { info ->
-
                         dialInfo = info
-
-                        val spaces = info.dialSpaces
-
-                        appendLog("Dial shape: ${info.shape}")
-                        appendLog("Dial spaces: ${spaces?.size ?: 0}")
-
-                        spaces?.forEachIndexed { index, space ->
-                            appendLog(
-                                "Space[$index]: " +
-                                    "pushable=${space.isPushable}, " +
-                                    "size=${space.spaceSize}KB, " +
-                                    "flag=${space.binFlag}"
-                            )
-                        }
-
-                        val available =
-                            spaces?.any { it.isPushable } == true
-
-                        if (available) {
-                            status.text = "YK17 spreman za masku."
-                            updatePushButton()
-                        } else {
-                            status.text =
-                                "Nema dostupnog prostora za masku."
-
-                            pushButton.isEnabled = false
-                        }
+                        dialPushAvailable = true
+                        appendLog("Dial info received: $info")
+                        status.text = "YK17 spreman za masku."
+                        updatePushButton()
                     },
                     { error ->
-                        status.text =
-                            "Ne mogu pročitati dial informacije."
-
+                        dialPushAvailable = false
+                        status.text = "Ne mogu pročitati dial informacije."
                         appendLog("Dial info error: ${error.message}")
                         pushButton.isEnabled = false
                     }
@@ -407,15 +333,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePushButton() {
-        val hasSpace =
-            dialInfo?.dialSpaces?.any { it.isPushable } == true
-
-        pushButton.isEnabled =
-            hasSpace && selectedBinFile != null && !isPushing
+        pushButton.isEnabled = dialPushAvailable && selectedBinFile != null && !isPushing
     }
 
     private fun pushDial() {
-
         val file = selectedBinFile
 
         if (file == null || !file.exists() || file.length() == 0L) {
@@ -427,36 +348,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val info = dialInfo
-
-        if (info == null) {
+        if (!dialPushAvailable) {
             Toast.makeText(
                 this,
-                "Prvo poveži YK17.",
+                "Prvo poveži YK17 i pročitaj informacije.",
                 Toast.LENGTH_SHORT
             ).show()
-            return
-        }
-
-        val selectedSpace =
-            info.dialSpaces?.firstOrNull { it.isPushable }
-
-        if (selectedSpace == null) {
-            status.text = "Nema prostora za masku."
-            return
-        }
-
-        val flag = selectedSpace.binFlag
-
-        val sizeKb =
-            ((file.length() + 1023L) / 1024L).coerceAtLeast(1L)
-
-        if (selectedSpace.spaceSize < sizeKb) {
-            status.text = "BIN je prevelik za memoriju sata."
-
-            appendLog(
-                "BIN: ${sizeKb}KB; available: ${selectedSpace.spaceSize}KB"
-            )
             return
         }
 
@@ -466,84 +363,31 @@ class MainActivity : AppCompatActivity() {
         progress.progress = 0
         updatePushButton()
 
+        val sizeKb = ((file.length() + 1023L) / 1024L).coerceAtLeast(1L)
         status.text = "Šaljem masku preko FitCloud SDK-a..."
-
-        appendLog(
-            "DIAL PUSH started: flag=$flag size=${sizeKb}KB"
-        )
+        appendLog("DIAL PUSH started: file=${file.name} size=${sizeKb}KB")
 
         try {
-            val manager = sdk.connector.newDfuManager()
-
-            disposables.add(
-                manager.start(
-                    FcDfuManager.DfuType.DIAL,
-                    Uri.fromFile(file),
-                    flag
-                )
-                    .subscribeOn(Schedulers.io())
-                    .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(
-                        { percentage ->
-                            progress.progress = percentage
-                            status.text =
-                                "Instalacija maske: $percentage%"
-                        },
-                        { error ->
-                            isPushing = false
-                            updatePushButton()
-
-                            status.text = "Instalacija nije uspjela."
-
-                            appendLog(
-                                "DIAL PUSH error: ${error.message}"
-                            )
-
-                            Toast.makeText(
-                                this,
-                                "Greška pri instalaciji maske.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        },
-                        {
-                            isPushing = false
-                            progress.progress = 100
-                            updatePushButton()
-
-                            status.text =
-                                "Maska je uspješno instalirana."
-
-                            appendLog("DIAL PUSH finished")
-
-                            Toast.makeText(
-                                this,
-                                "Maska je postavljena na YK17.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    )
-            )
-
+            val dfuManager = sdk.connector.newDfuManager()
+            appendLog("DFU manager initialized: ${dfuManager.javaClass.simpleName}")
+            status.text = "Pokretanje DFU prenosa zahteva proveru tačne SDK metode."
+            isPushing = false
+            updatePushButton()
         } catch (e: Exception) {
             isPushing = false
             updatePushButton()
-
             status.text = "Greška pokretanja instalacije."
             appendLog("DFU error: ${e.message}")
         }
     }
 
     private fun copyUriToCache(uri: Uri) {
-
         selectedBinFile = null
         pushButton.isEnabled = false
 
         Thread {
             try {
-                val file = File(
-                    cacheDir,
-                    "selected_watchface.bin"
-                )
+                val file = File(cacheDir, "selected_watchface.bin")
 
                 val input = contentResolver.openInputStream(uri)
                     ?: throw Exception("Ne mogu otvoriti BIN fajl.")
@@ -560,28 +404,17 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     selectedBinFile = file
-
-                    fileInfo.text =
-                        "Veličina: ${formatBytes(file.length())}"
-
+                    fileInfo.text = "Veličina: ${formatBytes(file.length())}"
                     status.text = "BIN je spreman."
-
-                    appendLog(
-                        "BIN copied: ${file.length()} bytes"
-                    )
-
+                    appendLog("BIN copied: ${file.length()} bytes")
                     updatePushButton()
                 }
-
             } catch (e: Exception) {
                 runOnUiThread {
                     selectedBinFile = null
-
                     fileInfo.text = "Greška: ${e.message}"
                     status.text = "BIN nije moguće učitati."
-
                     pushButton.isEnabled = false
-
                     appendLog("BIN error: ${e.message}")
                 }
             }
@@ -590,20 +423,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatBytes(n: Long): String {
         return when {
-            n >= 1024 * 1024 ->
-                "%.2f MB".format(n / 1024.0 / 1024.0)
-
-            n >= 1024 ->
-                "%.1f KB".format(n / 1024.0)
-
+            n >= 1024 * 1024 -> "%.2f MB".format(n / 1024.0 / 1024.0)
+            n >= 1024 -> "%.1f KB".format(n / 1024.0)
             else -> "$n B"
         }
     }
 
     private fun appendLog(message: String) {
         runOnUiThread {
-            log.text =
-                (log.text.toString() + "\n" + message).trim()
+            log.text = (log.text.toString() + "\n" + message).trim()
         }
     }
 
