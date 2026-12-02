@@ -6,6 +6,13 @@ plugins {
 android {
     namespace = "com.example.yk17watchmanager"
     compileSdk = 35
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
 
     defaultConfig {
         applicationId = "com.example.yk17watchmanager"
