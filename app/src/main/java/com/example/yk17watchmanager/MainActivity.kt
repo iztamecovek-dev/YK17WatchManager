@@ -286,8 +286,7 @@ class MainActivity : AppCompatActivity() {
                 append("Status: povezan\n")
 
                 if (info != null) {
-                    append("Model: ${info.model ?: "-"}\n")
-                    append("Firmware: ${info.firmwareVersion ?: "-"}\n")
+                    append("Info: $info\n")
                 }
             }
 
