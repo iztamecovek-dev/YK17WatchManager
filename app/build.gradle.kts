@@ -14,6 +14,10 @@ android {
         jvmTarget = "17"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.example.yk17watchmanager"
         minSdk = 26
@@ -28,6 +32,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 
     // FitCloudPro official Android SDK: BLE connection + watch-face/DIAL push.
     implementation("com.topstep.wearkit:sdk-base:3.0.3.1")
